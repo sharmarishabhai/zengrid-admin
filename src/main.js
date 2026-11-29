@@ -503,6 +503,18 @@ async function loadSinglePageData(requestId = ++loadSequence) {
   try {
     const month = encodeURIComponent(state.performanceMonth || new Date().toISOString().slice(0, 7));
     const date = encodeURIComponent(state.reportDateFilter || new Date().toISOString().slice(0, 10));
+    const loadAllMaintenancePlants = async () => {
+      const plants = [];
+      let page = 1;
+      const limit = 100;
+      while (true) {
+        const response = await api(`/admin/pages/maintenance/plants?page=${page}&limit=${limit}`);
+        plants.push(...(response.plants || []));
+        if ((response.plants || []).length < limit) break;
+        page += 1;
+      }
+      return { ...({ success: true }), plants };
+    };
     const calls = {
       performance: () => [api(`/admin/pages/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
       "performance-sc": () => [api(`/admin/pages/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
@@ -512,7 +524,7 @@ async function loadSinglePageData(requestId = ++loadSequence) {
       configuration: () => [api("/admin/pages/configuration")],
       team: () => isAdmin() ? [api("/admin/pages/team"), api("/admin/pages/team/lrms")] : [api("/admin/pages/team/lrms")],
       plants: () => [api("/admin/pages/plants")],
-      maintenance: () => [api("/admin/pages/maintenance/plants"), api("/admin/pages/maintenance/tasks")],
+      maintenance: () => [loadAllMaintenancePlants(), api("/admin/pages/maintenance/tasks")],
     }[view]();
     const results = await Promise.allSettled(calls);
     if (requestId !== loadSequence) return;
