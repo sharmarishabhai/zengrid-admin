@@ -43,11 +43,29 @@ const configPages = {
   "tax-subsidies": { label: "GST and Subsidy", type: "tax-subsidy", fields: ["gstPercent", "centralSubsidy", "upnedaSubsidy", "status"] },
 };
 
+const adminRoutes = {
+  dashboard: "/dashboard",
+  leads: "/leads",
+  "fresh-leads": "/fresh-leads",
+  "lead-management": "/lead-management",
+  plants: "/plants",
+  maintenance: "/maintenance",
+  team: "/team",
+  "performance-sc": "/performance/sc",
+  "performance-lrm": "/performance/lrm",
+  configuration: "/configuration",
+  records: "/records",
+  performance: "/performance",
+  report: "/reports",
+};
+const routeViews = Object.fromEntries(Object.entries(adminRoutes).map(([view, path]) => [path, view]));
+const viewFromRoute = () => routeViews[window.location.pathname.replace(/\/+$/, "") || "/dashboard"] || "dashboard";
+
 const state = {
   accessToken: localStorage.getItem("zg_admin_access") || "",
   refreshToken: localStorage.getItem("zg_admin_refresh") || "",
   user: JSON.parse(localStorage.getItem("zg_admin_user") || "null"),
-  view: "dashboard",
+  view: viewFromRoute(),
   summary: {},
   leads: [],
   users: [],
@@ -276,7 +294,7 @@ async function loadData() {
       if (f.followUpDateTo) leadParams.set("followUpDateTo", f.followUpDateTo);
     }
     if (state.view === "fresh-leads") { leadParams.set("fresh", "true"); leadParams.set("limit", "5000"); }
-    const leadEndpoint = isAdmin() ? `/leads?${leadParams.toString()}` : `/leads/mine?${leadParams.toString()}`;
+    const leadEndpoint = `${state.view === "fresh-leads" ? "/admin/pages/fresh-leads" : "/admin/pages/leads"}?${leadParams.toString()}`;
     const canLoadLrmResources = isAdmin() || isLrm();
     const canLoadFreshCount = isAdmin() || ["lrm", "lrm_tl"].includes(state.user?.userType);
     const freshLeadCountRequest = canLoadFreshCount
@@ -358,11 +376,19 @@ async function loadData() {
 function switchView(view) {
   loadSequence += 1;
   state.view = view;
+  const route = adminRoutes[view] || adminRoutes.dashboard;
+  if (window.location.pathname !== route) window.history.pushState({ view }, "", route);
   state.leads = [];
   state.lrmLeadPagination = {};
   render();
   void loadData();
 }
+
+window.addEventListener("popstate", () => {
+  const nextView = viewFromRoute();
+  if (nextView === state.view) return;
+  switchView(nextView);
+});
 
 async function loadLeadPageData(requestId = ++loadSequence) {
   if (!state.accessToken) return renderLogin();
@@ -404,7 +430,7 @@ async function loadLeadPageData(requestId = ++loadSequence) {
       if (f.followUpDateFrom) params.set("followUpDateFrom", f.followUpDateFrom);
       if (f.followUpDateTo) params.set("followUpDateTo", f.followUpDateTo);
     }
-    const endpoint = isAdmin() ? "/leads" : "/leads/mine";
+    const endpoint = state.view === "fresh-leads" ? "/admin/pages/fresh-leads" : "/admin/pages/leads";
     const requests = [api(`${endpoint}?${params.toString()}`)];
     if (isAdmin()) requests.push(api("/users"), api("/users/lrms"), api("/users/scs"));
     else if (["lrm", "lrm_tl"].includes(userType)) requests.push(api("/users/scs"));
@@ -442,7 +468,7 @@ async function loadDashboardPageData(requestId = ++loadSequence) {
   try {
     const endpoint = isAdmin() ? "/leads" : "/leads/mine";
     const requests = [
-      api("/activities/summary"),
+      api("/admin/pages/dashboard"),
       api(`${endpoint}?limit=25&page=1`),
     ];
     if (["lrm", "lrm_tl"].includes(state.user?.userType)) requests.push(api("/users/scs"), api("/activities/daily-reports?reportDate=" + encodeURIComponent(state.reportDateFilter)));
@@ -477,15 +503,15 @@ async function loadSinglePageData(requestId = ++loadSequence) {
     const month = encodeURIComponent(state.performanceMonth || new Date().toISOString().slice(0, 7));
     const date = encodeURIComponent(state.reportDateFilter || new Date().toISOString().slice(0, 10));
     const calls = {
-      performance: () => [api(`/activities/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
-      "performance-sc": () => [api(`/activities/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
-      "performance-lrm": () => [api(`/activities/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
-      report: () => [api(`/activities/daily-reports?reportDate=${date}`)],
-      records: () => [api("/activities/quotes?limit=500"), api("/activities/payments?limit=500"), api("/activities/gst?limit=500")],
-      configuration: () => [api("/config")],
-      team: () => isAdmin() ? [api("/users"), api("/users/lrms")] : [api("/users/lrms")],
-      plants: () => [api("/plants")],
-      maintenance: () => [api("/maintenance/plants"), api("/maintenance/tasks")],
+      performance: () => [api(`/admin/pages/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
+      "performance-sc": () => [api(`/admin/pages/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
+      "performance-lrm": () => [api(`/admin/pages/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
+      report: () => [api(`/admin/pages/reports?reportDate=${date}`)],
+      records: () => [api("/admin/pages/records/quotes?limit=500"), api("/admin/pages/records/payments?limit=500"), api("/admin/pages/records/gst?limit=500")],
+      configuration: () => [api("/admin/pages/configuration")],
+      team: () => isAdmin() ? [api("/admin/pages/team"), api("/admin/pages/team/lrms")] : [api("/admin/pages/team/lrms")],
+      plants: () => [api("/admin/pages/plants")],
+      maintenance: () => [api("/admin/pages/maintenance/plants"), api("/admin/pages/maintenance/tasks")],
     }[view]();
     const results = await Promise.allSettled(calls);
     if (requestId !== loadSequence) return;
@@ -532,6 +558,7 @@ async function loadLrmLeadData() {
 }
 
 function renderLogin() {
+  if (window.location.pathname !== "/login") window.history.replaceState({ view: "login" }, "", "/login");
   app.innerHTML = `<div class="login"><div class="loginbox"><div class="brand"><div class="mark"></div><div>Zen Grid Solar<div class="sub">Admin CRM</div></div></div><h1>Login</h1><div class="grid"><div class="field"><label>First Name</label><input id="email" autocomplete="username"></div><div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password"><label style="display:flex;flex-direction:row;align-items:center;gap:6px;text-transform:none;font-size:12px;font-weight:700"><input id="showPassword" type="checkbox" style="width:auto"> View password</label></div><button class="btn primary" id="loginBtn">Login</button></div></div></div>`;
   document.querySelector("#showPassword").onchange = (e) => { document.querySelector("#password").type = e.target.checked ? "text" : "password"; };
   document.querySelector("#loginBtn").onclick = async () => {
@@ -542,7 +569,7 @@ function renderLogin() {
       localStorage.setItem("zg_admin_access", data.accessToken);
       localStorage.setItem("zg_admin_refresh", data.refreshToken);
       localStorage.setItem("zg_admin_user", JSON.stringify(data.user));
-      loadData();
+      switchView("dashboard");
     } catch (e) { toast(e.message || "Login failed"); } finally { setLoading(false); }
   };
 }
