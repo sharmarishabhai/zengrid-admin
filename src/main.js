@@ -238,8 +238,13 @@ async function loadData() {
   if (!state.accessToken) return renderLogin();
   const requestId = ++loadSequence;
   try {
-    const me = await api("/auth/me");
-    state.user = me.user;
+    // The user profile is persisted after login. Reuse it during navigation
+    // so every page does not pay for an extra auth round trip. The API wrapper
+    // still refreshes expired access tokens when the page request is made.
+    if (!state.user) {
+      const me = await api("/auth/me");
+      state.user = me.user;
+    }
     if (state.view === "dashboard") return loadDashboardPageData(requestId);
     if (["leads", "fresh-leads", "lead-management"].includes(state.view)) {
       return loadLeadPageData(requestId);
