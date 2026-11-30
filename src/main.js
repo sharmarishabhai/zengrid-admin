@@ -83,6 +83,7 @@ const state = {
   maintenance: { plants: [], tasks: [] },
   freshLeadCount: 0,
   sidebarStatusCounts: {},
+  lrmOwnerStatusCounts: {},
   configPage: "system-sizes",
   perfMode: "tiles",
   pages: { leads: 1, quote: 1, payment: 1, gst: 1 },
@@ -568,6 +569,16 @@ async function loadLrmLeadData() {
     state.lrmLeadPagination = data.pagination || {};
     render();
   } catch (e) { toast(e.message); }
+}
+
+async function loadLrmOwnerStatusCounts(lrmId) {
+  if (!lrmId) {
+    state.lrmOwnerStatusCounts = {};
+    return;
+  }
+  const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk"];
+  const results = await Promise.all(statuses.map((status) => api(`/leads/mine?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&lrmStatus=${encodeURIComponent(status)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } }))));
+  state.lrmOwnerStatusCounts = Object.fromEntries(statuses.map((status, index) => [status, Number(results[index]?.pagination?.total || 0)]));
 }
 
 function renderLogin() {
@@ -1303,8 +1314,21 @@ function bind() {
   document.querySelectorAll("[data-lrm-select]").forEach((el) => el.onchange = () => { const id = el.dataset.lrmSelect; state.selectedLrmLeadIds = el.checked ? [...new Set([...state.selectedLrmLeadIds, id])] : state.selectedLrmLeadIds.filter((x) => x !== id); render(); });
   document.querySelector("[data-lrm-select-all]")?.addEventListener("change", (e) => { e.stopPropagation(); const ids = [...document.querySelectorAll("[data-lrm-select]")].map((el) => String(el.dataset.lrmSelect)); state.selectedLrmLeadIds = e.target.checked ? [...new Set([...state.selectedLrmLeadIds.map(String), ...ids])] : state.selectedLrmLeadIds.filter((id) => !ids.includes(String(id))); render(); });
   document.querySelectorAll("[data-lrm-tab]").forEach((b) => b.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: b.dataset.lrmTab, status: b.dataset.lrmTabStatus || "", lrmId: "" }; state.lrmLeadPage = 1; await loadLrmLeadData(); });
-  document.querySelectorAll("[data-lrm-tab-status]:not([data-lrm-tab])").forEach((b) => b.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: "", status: b.dataset.lrmTabStatus || "", lrmId: "" }; state.lrmLeadPage = 1; await loadLrmLeadData(); });
-  document.querySelector("#lrmLeadOwner")?.addEventListener("change", async (e) => { state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: "", status: "", lrmId: e.target.value }; state.lrmLeadPage = 1; await loadLrmLeadData(); });
+  document.querySelectorAll("[data-lrm-tab-status]:not([data-lrm-tab])").forEach((b) => b.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: "", status: b.dataset.lrmTabStatus || "", lrmId: state.lrmLeadFilter?.lrmId || "" }; state.lrmLeadPage = 1; await loadLrmLeadData(); });
+  document.querySelector("#lrmLeadOwner")?.addEventListener("change", async (e) => { state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: "", status: "", lrmId: e.target.value }; state.lrmLeadPage = 1; await loadLrmOwnerStatusCounts(e.target.value); await loadLrmLeadData(); });
+  const lrmOwnerSelect = document.querySelector("#lrmLeadOwner");
+  if (lrmOwnerSelect?.value) {
+    const ownerFilters = document.createElement("div");
+    ownerFilters.className = "toolbar lrm-owner-filters";
+    ownerFilters.style.cssText = "margin:0 0 10px;justify-content:flex-end;flex-wrap:wrap";
+    ownerFilters.innerHTML = `<b>LRM filters:</b>${["Call Back", "Hot", "Average", "Cold", "Junk"].map((status) => `<button type="button" class="btn compact ${state.lrmLeadFilter?.status === status ? "primary" : ""}" data-owner-lrm-status="${status}">${status} <span class="count-pill">${Number(state.lrmOwnerStatusCounts?.[status] || 0)}</span></button>`).join("")}<button type="button" class="btn compact ${!state.lrmLeadFilter?.status ? "primary" : ""}" data-owner-lrm-status="">All</button>`;
+    lrmOwnerSelect.parentElement?.insertAdjacentElement("afterend", ownerFilters);
+    ownerFilters.querySelectorAll("[data-owner-lrm-status]").forEach((button) => button.addEventListener("click", async () => {
+      state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: "", status: button.dataset.ownerLrmStatus || "", lrmId: lrmOwnerSelect.value };
+      state.lrmLeadPage = 1;
+      await loadLrmLeadData();
+    }));
+  }
   document.querySelector("#lrmLeadSearch")?.addEventListener("input", (e) => {
     const value = e.target.value.trim();
     state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), q: value };
