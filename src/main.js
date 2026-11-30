@@ -580,7 +580,7 @@ async function loadLrmOwnerStatusCounts(lrmId) {
     state.lrmOwnerStatusCounts = {};
     return;
   }
-  const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk"];
+  const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk", "Won"];
   const [totalResult, ...results] = await Promise.all([
     api(`/leads/mine?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
     ...statuses.map((status) => api(`/leads/mine?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&lrmStatus=${encodeURIComponent(status)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } }))),
