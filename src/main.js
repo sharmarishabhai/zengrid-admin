@@ -84,6 +84,7 @@ const state = {
   freshLeadCount: 0,
   sidebarStatusCounts: {},
   lrmOwnerStatusCounts: {},
+  lrmOwnerTotalCount: 0,
   configPage: "system-sizes",
   perfMode: "tiles",
   pages: { leads: 1, quote: 1, payment: 1, gst: 1 },
@@ -231,14 +232,17 @@ async function api(path, options = {}) {
 
 async function loadSidebarStatusCounts() {
   if (!['lrm', 'lrm_tl'].includes(state.user?.userType)) return {};
-  const results = await Promise.all(lrmLeadStatuses.map((status) =>
+  const scope = state.user?.userType === "lrm_tl" ? "&teamScoped=true" : "";
+  const [totalResult, ...results] = await Promise.all([
+    api(`/leads/mine?limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
+    ...lrmLeadStatuses.map((status) =>
     api(`/leads/mine?lrmStatus=${encodeURIComponent(status)}${state.user?.userType === "lrm_tl" ? "&teamScoped=true" : ""}&limit=1&page=1`)
       .catch(() => ({ pagination: { total: 0 } }))
-  ));
-  return Object.fromEntries(lrmLeadStatuses.map((status, index) => [
+  )]);
+  return Object.fromEntries([["__total", Number(totalResult?.pagination?.total || 0)], ...lrmLeadStatuses.map((status, index) => [
     status,
     Number(results[index]?.pagination?.total || 0),
-  ]));
+  ])]);
 }
 
 function toast(message) {
@@ -577,7 +581,11 @@ async function loadLrmOwnerStatusCounts(lrmId) {
     return;
   }
   const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk"];
-  const results = await Promise.all(statuses.map((status) => api(`/leads/mine?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&lrmStatus=${encodeURIComponent(status)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } }))));
+  const [totalResult, ...results] = await Promise.all([
+    api(`/leads/mine?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
+    ...statuses.map((status) => api(`/leads/mine?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&lrmStatus=${encodeURIComponent(status)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } }))),
+  ]);
+  state.lrmOwnerTotalCount = Number(totalResult?.pagination?.total || 0);
   state.lrmOwnerStatusCounts = Object.fromEntries(statuses.map((status, index) => [status, Number(results[index]?.pagination?.total || 0)]));
 }
 
@@ -644,7 +652,10 @@ function renderShell(content) {
   const accessLabel = isAdmin() ? "Admin full access" : state.user?.userType === "sc" ? "SC workspace" : state.user?.userType === "lrm_tl" ? "LRM Team Lead workspace" : "LRM workspace";
   const freshCount = isAdmin() || ["lrm", "lrm_tl"].includes(state.user?.userType) ? Number(state.freshLeadCount || 0) : 0;
   const navMarkup = nav.map(([id, label]) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}"><span>${label}</span>${id === "fresh-leads" ? `<span class="nav-count" aria-label="${freshCount} fresh leads">${freshCount}</span>` : ""}</button>`).join("");
-  const sidebarStatusFilter = ["lrm", "lrm_tl"].includes(state.user?.userType) ? `<div class="sidebar-status" style="display:grid!important;gap:7px!important;margin:12px 4px 0!important">${lrmLeadStatuses.filter((s) => s !== "New Lead").map((s) => { const count = Number(state.sidebarStatusCounts[s] || 0); return `<button type="button" class="sidebar-status-btn ${((state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus) === s) ? "active" : ""}" data-sidebar-status="${esc(s)}" style="display:flex!important;width:100%!important;justify-content:space-between!important">${esc(s)} <span>${count}</span></button>`; }).join("")}</div>` : "";
+  const selectedOwner = state.user?.userType === "lrm_tl" ? state.lrmLeadFilter?.lrmId : "";
+  const sidebarCounts = selectedOwner ? state.lrmOwnerStatusCounts : state.sidebarStatusCounts;
+  const totalCount = selectedOwner ? Number(state.lrmOwnerTotalCount || 0) : Number(state.sidebarStatusCounts.__total || 0);
+  const sidebarStatusFilter = ["lrm", "lrm_tl"].includes(state.user?.userType) ? `<div class="sidebar-status" style="display:grid!important;gap:7px!important;margin:12px 4px 0!important"><button type="button" class="sidebar-status-btn ${!(state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus) ? "active" : ""}" data-sidebar-status="" style="display:flex!important;width:100%!important;justify-content:space-between!important">Total Leads <span>${totalCount}</span></button>${lrmLeadStatuses.filter((s) => s !== "New Lead").map((s) => { const count = Number(sidebarCounts[s] || 0); return `<button type="button" class="sidebar-status-btn ${((state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus) === s) ? "active" : ""}" data-sidebar-status="${esc(s)}" style="display:flex!important;width:100%!important;justify-content:space-between!important">${esc(s)} <span>${count}</span></button>`; }).join("")}</div>` : "";
   app.innerHTML = `<div class="shell"><aside class="side"><div class="brand"><div class="mark"></div><div>Zen Grid Solar<div class="sub">${esc(state.user?.firstName || "User")} / ${accessLabel}</div></div></div><div class="nav">${navMarkup}${sidebarStatusFilter}</div><button class="btn danger" style="margin-top:20px;width:100%" id="logout">Logout</button></aside><main class="main">${content}</main></div>`;
   document.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => switchView(b.dataset.view));
   document.querySelectorAll("[data-sidebar-status]").forEach((b) => b.onclick = () => { const status = b.dataset.sidebarStatus || ""; if (state.user?.userType === "lrm_tl") { state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), status, assignment: "" }; state.lrmLeadPage = 1; } else { state.leadFilters.lrmStatus = status; state.pages.leads = 1; } switchView("leads"); });
@@ -1316,19 +1327,6 @@ function bind() {
   document.querySelectorAll("[data-lrm-tab]").forEach((b) => b.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: b.dataset.lrmTab, status: b.dataset.lrmTabStatus || "", lrmId: "" }; state.lrmLeadPage = 1; await loadLrmLeadData(); });
   document.querySelectorAll("[data-lrm-tab-status]:not([data-lrm-tab])").forEach((b) => b.onclick = async (e) => { e.preventDefault(); e.stopPropagation(); state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: "", status: b.dataset.lrmTabStatus || "", lrmId: state.lrmLeadFilter?.lrmId || "" }; state.lrmLeadPage = 1; await loadLrmLeadData(); });
   document.querySelector("#lrmLeadOwner")?.addEventListener("change", async (e) => { state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: "", status: "", lrmId: e.target.value }; state.lrmLeadPage = 1; await loadLrmOwnerStatusCounts(e.target.value); await loadLrmLeadData(); });
-  const lrmOwnerSelect = document.querySelector("#lrmLeadOwner");
-  if (lrmOwnerSelect?.value) {
-    const ownerFilters = document.createElement("div");
-    ownerFilters.className = "toolbar lrm-owner-filters";
-    ownerFilters.style.cssText = "margin:0 0 10px;justify-content:flex-end;flex-wrap:wrap";
-    ownerFilters.innerHTML = `<b>LRM filters:</b>${["Call Back", "Hot", "Average", "Cold", "Junk"].map((status) => `<button type="button" class="btn compact ${state.lrmLeadFilter?.status === status ? "primary" : ""}" data-owner-lrm-status="${status}">${status} <span class="count-pill">${Number(state.lrmOwnerStatusCounts?.[status] || 0)}</span></button>`).join("")}<button type="button" class="btn compact ${!state.lrmLeadFilter?.status ? "primary" : ""}" data-owner-lrm-status="">All</button>`;
-    lrmOwnerSelect.parentElement?.insertAdjacentElement("afterend", ownerFilters);
-    ownerFilters.querySelectorAll("[data-owner-lrm-status]").forEach((button) => button.addEventListener("click", async () => {
-      state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), assignment: "", status: button.dataset.ownerLrmStatus || "", lrmId: lrmOwnerSelect.value };
-      state.lrmLeadPage = 1;
-      await loadLrmLeadData();
-    }));
-  }
   document.querySelector("#lrmLeadSearch")?.addEventListener("input", (e) => {
     const value = e.target.value.trim();
     state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), q: value };
