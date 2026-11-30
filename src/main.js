@@ -697,13 +697,16 @@ function stats() {
 
 function dashboardVisuals() {
   const s = state.summary || {};
-  const status = Object.entries(s.leadStatus || {});
-  const total = Math.max(Number(s.totalLeads) || 0, 1);
-  const won = Number(s.won) || 0;
+  const useLrmStatuses = ["lrm", "lrm_tl"].includes(state.user?.userType) && Object.keys(state.sidebarStatusCounts || {}).length > 0;
+  const lrmCounts = state.sidebarStatusCounts || {};
+  const status = useLrmStatuses ? lrmLeadStatuses.map((label) => [label, Number(lrmCounts[label] || 0)]) : Object.entries(s.leadStatus || {});
+  const total = Math.max(Number(useLrmStatuses ? lrmCounts.__total : s.totalLeads) || 0, 1);
+  const won = Number(useLrmStatuses ? lrmCounts.Won : s.won) || 0;
   const visualWon = won;
   const conversion = Math.min(100, Math.round((won / total) * 100));
   const colors = ["#4c118f", "#8fa57f", "#f5a623", "#2d8cff", "#d94f70", "#6b7280"];
-  return `<style>@keyframes zgDashRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@keyframes zgDashSpin{from{transform:rotate(-90deg)}to{transform:rotate(0)}}.dashboard-visual{animation:zgDashRise .45s ease both}.dashboard-donut{width:132px;height:132px;border-radius:50%;background:conic-gradient(var(--brand) ${conversion}%,#eee8f8 0);display:grid;place-items:center;animation:zgDashSpin .8s ease both}.dashboard-donut:after{content:"";width:92px;height:92px;border-radius:50%;background:#fff}.dashboard-donut-label{position:absolute;text-align:center;z-index:1;font-weight:950;color:var(--brand)}.dashboard-bar{height:9px;border-radius:99px;background:#eee8f8;overflow:hidden}.dashboard-bar span{display:block;height:100%;border-radius:inherit;transform-origin:left;animation:zgDashBar .8s ease both}@keyframes zgDashBar{from{transform:scaleX(0)}}@media(max-width:600px){.dashboard-visual-grid{grid-template-columns:1fr!important}}</style><div class="grid two dashboard-visual-grid dashboard-visual" style="margin-top:14px;grid-template-columns:1fr 1.6fr"><div class="card dashboard-card"><h3>Conversion <span class="muted">${conversion}%</span></h3><div style="display:flex;justify-content:center;position:relative;margin:18px 0"><div class="dashboard-donut"></div><div class="dashboard-donut-label">${visualWon}<small style="display:block;font-size:10px;color:var(--muted)">closed</small></div></div></div><div class="card dashboard-card"><h3>Lead status <span class="muted">${s.totalLeads || 0} total</span></h3>${status.slice(0,6).map(([label,value],i)=>`<div style="margin:12px 0"><div style="display:flex;justify-content:space-between;font-weight:800;font-size:12px"><span>${esc(label)}</span><span>${value || 0}</span></div><div class="dashboard-bar"><span style="width:${Math.min(100,Math.round((Number(value)||0)/total*100))}%;background:${colors[i%colors.length]}"></span></div></div>`).join("") || `<div class="empty">No lead status data</div>`}</div></div>`;
+  const totalLabel = useLrmStatuses ? lrmCounts.__total || 0 : s.totalLeads || 0;
+  return `<style>@keyframes zgDashRise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@keyframes zgDashSpin{from{transform:rotate(-90deg)}to{transform:rotate(0)}}.dashboard-visual{animation:zgDashRise .45s ease both}.dashboard-donut{width:132px;height:132px;border-radius:50%;background:conic-gradient(var(--brand) ${conversion}%,#eee8f8 0);display:grid;place-items:center;animation:zgDashSpin .8s ease both}.dashboard-donut:after{content:"";width:92px;height:92px;border-radius:50%;background:#fff}.dashboard-donut-label{position:absolute;text-align:center;z-index:1;font-weight:950;color:var(--brand)}.dashboard-bar{height:9px;border-radius:99px;background:#eee8f8;overflow:hidden}.dashboard-bar span{display:block;height:100%;border-radius:inherit;transform-origin:left;animation:zgDashBar .8s ease both}@keyframes zgDashBar{from{transform:scaleX(0)}}@media(max-width:600px){.dashboard-visual-grid{grid-template-columns:1fr!important}}</style><div class="grid two dashboard-visual-grid dashboard-visual" style="margin-top:14px;grid-template-columns:1fr 1.6fr"><div class="card dashboard-card"><h3>Conversion <span class="muted">${conversion}%</span></h3><div style="display:flex;justify-content:center;position:relative;margin:18px 0"><div class="dashboard-donut"></div><div class="dashboard-donut-label">${visualWon}<small style="display:block;font-size:10px;color:var(--muted)">closed</small></div></div></div><div class="card dashboard-card"><h3>${useLrmStatuses ? "LRM status" : "Lead status"} <span class="muted">${totalLabel} total</span></h3>${status.slice(0,6).map(([label,value],i)=>`<div style="margin:12px 0"><div style="display:flex;justify-content:space-between;font-weight:800;font-size:12px"><span>${esc(label)}</span><span>${value || 0}</span></div><div class="dashboard-bar"><span style="width:${Math.min(100,Math.round((Number(value)||0)/total*100))}%;background:${colors[i%colors.length]}"></span></div></div>`).join("") || `<div class="empty">No lead status data</div>`}</div></div>`;
 }
 
 function dashboardView() {
@@ -724,15 +727,18 @@ function dashboardView() {
 
 function lrmDashboardView() {
   const s = state.summary;
+  const lrmCounts = state.sidebarStatusCounts || {};
+  const scopedTotal = Number(lrmCounts.__total || s.totalLeads || 0);
+  const scopedWon = Number(lrmCounts.Won || 0);
   const connected = state.reports.reduce((sum, r) => sum + Number(r.connectedCalls || 0), 0);
   const calls = state.reports.reduce((sum, r) => sum + Number(r.totalCalls || 0), 0);
-  const conversion = s.totalLeads ? Math.round(((s.won || 0) / s.totalLeads) * 100) : 0;
-  const dashboardClosed = Number(s.won || 0);
+  const conversion = scopedTotal ? Math.round((scopedWon / scopedTotal) * 100) : 0;
+  const dashboardClosed = scopedWon;
   const recent = state.leads.slice(0, 5);
   const teamLead = state.user?.userType === "lrm_tl";
   return `${top(teamLead ? "LRM Team Lead Dashboard" : "LRM Dashboard", teamLead ? "Manage your team’s leads, quality and assignments." : "Your leads, calls, scheduled meetings and closures.")}
   <div class="stats">
-    ${[[teamLead ? "Total Leads" : "My Leads", teamLead ? s.totalLeads : state.leads.length], ...(teamLead ? [["Team Members", state.lrms.filter((u) => u.userType === "lrm").length], ["Assigned Leads", s.totalAssignedLeads || 0]] : [["Assigned", state.leads.filter((l) => l.assignedToUserId).length]]), ["Closed Leads", dashboardClosed], ["Conversion", `${conversion}%`]].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v || 0}</div></div>`).join("")}
+    ${[[teamLead ? "Total Leads" : "My Leads", scopedTotal], ...(teamLead ? [["Team Members", state.lrms.filter((u) => u.userType === "lrm").length], ["Assigned Leads", s.totalAssignedLeads || 0]] : [["Assigned", state.leads.filter((l) => l.assignedToUserId).length]]), ["Closed Leads", dashboardClosed], ["Conversion", `${conversion}%`]].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v || 0}</div></div>`).join("")}
   </div>${dashboardVisuals()}
   <div class="grid two" style="margin-top:14px">
     <div class="card"><h3>Recent Leads</h3>${recent.map((l) => `<div class="card" style="margin-top:8px"><b>${esc(l.customerName)}</b><div class="muted">${esc(l.phone)} / ${esc(l.area)} / ${esc(l.leadStatus)}</div></div>`).join("") || `<div class="empty">No recent leads</div>`}</div>
@@ -758,9 +764,18 @@ function leadHistory(id) {
   bindSendButtons();
 }
 
-function leadDetailModal(id) {
-  const lead = state.leads.find((l) => l._id === id);
+async function leadDetailModal(id) {
+  let lead = state.leads.find((l) => l._id === id);
   if (!lead) return;
+  // List endpoints may project fields for speed. Fetch the complete lead so
+  // remarks added by an LRM, SC, or another permitted user are never omitted.
+  try {
+    const result = await api(`/leads/${encodeURIComponent(id)}`);
+    if (result.lead) lead = result.lead;
+  } catch (error) {
+    // Keep the list record usable if the detail request fails.
+  }
+  const remarks = [lead.note, lead.remarks, lead.remark, lead.comments].filter(Boolean).join("\n");
   const docs = [
     { label: "Quotes", count: state.quotes.filter((x) => leadKey(x.leadId) === id).length, type: "quote" },
     { label: "Receipts", count: state.payments.filter((x) => leadKey(x.leadId) === id).length, type: "payment" },
@@ -787,7 +802,7 @@ function leadDetailModal(id) {
           <div><div class="meta-title">Meeting</div><div class="meta-value">${esc(lead.meetingDate || "Not scheduled")}</div></div>
           <div><div class="meta-title">Time</div><div class="meta-value">${esc(lead.meetingTime || "-")}</div></div>
         </div>
-        ${lead.note ? `<div class="card" style="margin-top:14px;background:#faf7ff"><div class="meta-title">Notes</div><div class="meta-value">${esc(lead.note)}</div></div>` : ""}
+        ${remarks ? `<div class="card" style="margin-top:14px;background:#faf7ff"><div class="meta-title">Remarks / Notes</div><div class="meta-value" style="white-space:pre-wrap">${esc(remarks)}</div></div>` : `<div class="card" style="margin-top:14px;background:#faf7ff"><div class="meta-title">Remarks / Notes</div><div class="muted">No remarks added yet.</div></div>`}
       </div>
       <div class="card">
         <h3>Lead Documents</h3>
