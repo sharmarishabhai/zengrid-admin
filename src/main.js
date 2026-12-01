@@ -582,7 +582,7 @@ async function loadLrmLeadData() {
   if (filter.lrmId) params.set("lrmAssignedToUserId", filter.lrmId);
   if (filter.q) params.set("q", filter.q);
   try {
-    const data = await api(`/leads/mine?${params.toString()}`);
+    const data = await api(`/admin/pages/leads?${params.toString()}`);
     state.leads = data.leads || [];
     state.lrmLeadPagination = data.pagination || {};
     render();
@@ -595,12 +595,13 @@ async function loadLrmOwnerStatusCounts(lrmId) {
     return;
   }
   const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk", "Won"];
-  const [totalResult, ...results] = await Promise.all([
-    api(`/leads/mine?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
-    ...statuses.map((status) => api(`/leads/mine?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&lrmStatus=${encodeURIComponent(status)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } }))),
+  const [totalResult, unmarkedResult, ...results] = await Promise.all([
+    api(`/admin/pages/leads?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
+    api(`/admin/pages/leads?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&unmarked=true&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
+    ...statuses.map((status) => api(`/admin/pages/leads?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&lrmStatus=${encodeURIComponent(status)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } }))),
   ]);
   state.lrmOwnerTotalCount = Number(totalResult?.pagination?.total || 0);
-  state.lrmOwnerStatusCounts = Object.fromEntries(statuses.map((status, index) => [status, Number(results[index]?.pagination?.total || 0)]));
+  state.lrmOwnerStatusCounts = Object.fromEntries([["__unmarked", Number(unmarkedResult?.pagination?.total || 0)], ...statuses.map((status, index) => [status, Number(results[index]?.pagination?.total || 0)])]);
 }
 
 function renderLogin() {
