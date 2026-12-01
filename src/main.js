@@ -246,13 +246,14 @@ async function api(path, options = {}) {
 async function loadSidebarStatusCounts() {
   if (!['lrm', 'lrm_tl'].includes(state.user?.userType)) return {};
   const scope = state.user?.userType === "lrm_tl" ? "&teamScoped=true" : "";
-  const [totalResult, ...results] = await Promise.all([
+  const [totalResult, unmarkedResult, ...results] = await Promise.all([
     api(`/leads/mine?limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
+    api(`/leads/mine?unmarked=true&limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
     ...lrmLeadStatuses.map((status) =>
     api(`/leads/mine?lrmStatus=${encodeURIComponent(status)}${state.user?.userType === "lrm_tl" ? "&teamScoped=true" : ""}&limit=1&page=1`)
       .catch(() => ({ pagination: { total: 0 } }))
   )]);
-  return Object.fromEntries([["__total", Number(totalResult?.pagination?.total || 0)], ...lrmLeadStatuses.map((status, index) => [
+  return Object.fromEntries([["__total", Number(totalResult?.pagination?.total || 0)], ["__unmarked", Number(unmarkedResult?.pagination?.total || 0)], ...lrmLeadStatuses.map((status, index) => [
     status,
     Number(results[index]?.pagination?.total || 0),
   ])]);
@@ -420,7 +421,7 @@ async function loadLeadPageData(requestId = ++loadSequence) {
     if (userType === "lrm_tl" && state.view === "leads") {
     const filter = state.lrmLeadFilter || {};
       if (filter.assignment) params.set("assignment", filter.assignment);
-      if (filter.status) params.set("lrmStatus", filter.status);
+      if (filter.status) filter.status === "unmarked" ? params.set("unmarked", "true") : params.set("lrmStatus", filter.status);
       if (filter.lrmId) params.set("lrmAssignedToUserId", filter.lrmId);
       if (filter.q) params.set("q", filter.q);
     }
@@ -428,7 +429,7 @@ async function loadLeadPageData(requestId = ++loadSequence) {
       const f = state.leadFilters || {};
       if (f.q) params.set("q", f.q);
       if (f.leadStatus) params.set("status", f.leadStatus);
-      if (f.lrmStatus) params.set("lrmStatus", f.lrmStatus);
+      if (f.lrmStatus) f.lrmStatus === "unmarked" ? params.set("unmarked", "true") : params.set("lrmStatus", f.lrmStatus);
       if (f.source) params.set("source", f.source);
       if (f.assignedToUserId) params.set("assignedToUserId", f.assignedToUserId);
       if (f.assignedByUserId) params.set("assignedByUserId", f.assignedByUserId);
@@ -442,7 +443,7 @@ async function loadLeadPageData(requestId = ++loadSequence) {
       if (f.q) params.set("q", f.q);
       if (f.leadStatus) params.set("status", f.leadStatus);
       if (f.source) params.set("source", f.source);
-      if (f.lrmStatus) params.set("lrmStatus", f.lrmStatus);
+      if (f.lrmStatus) f.lrmStatus === "unmarked" ? params.set("unmarked", "true") : params.set("lrmStatus", f.lrmStatus);
       if (f.meeting) params.set("meeting", f.meeting);
       if (f.meetingDateFrom) params.set("meetingDateFrom", f.meetingDateFrom);
       if (f.meetingDateTo) params.set("meetingDateTo", f.meetingDateTo);
@@ -577,7 +578,7 @@ async function loadLrmLeadData() {
   const filter = state.lrmLeadFilter || { assignment: "unassigned" };
   const params = new URLSearchParams({ limit: String(state.lrmLeadPageSize || 25), page: String(state.lrmLeadPage || 1) });
   if (filter.assignment) params.set("assignment", filter.assignment);
-  if (filter.status) params.set("lrmStatus", filter.status);
+      if (filter.status) filter.status === "unmarked" ? params.set("unmarked", "true") : params.set("lrmStatus", filter.status);
   if (filter.lrmId) params.set("lrmAssignedToUserId", filter.lrmId);
   if (filter.q) params.set("q", filter.q);
   try {
@@ -668,7 +669,7 @@ function renderShell(content) {
   const selectedOwner = state.user?.userType === "lrm_tl" ? state.lrmLeadFilter?.lrmId : "";
   const sidebarCounts = selectedOwner ? state.lrmOwnerStatusCounts : state.sidebarStatusCounts;
   const totalCount = selectedOwner ? Number(state.lrmOwnerTotalCount || 0) : Number(state.sidebarStatusCounts.__total || 0);
-  const sidebarStatusFilter = ["lrm", "lrm_tl"].includes(state.user?.userType) ? `<div class="sidebar-status" style="display:grid!important;gap:7px!important;margin:12px 4px 0!important"><button type="button" class="sidebar-status-btn ${!(state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus) ? "active" : ""}" data-sidebar-status="" style="display:flex!important;width:100%!important;justify-content:space-between!important">Total Leads <span>${totalCount}</span></button>${lrmLeadStatuses.filter((s) => s !== "New Lead").map((s) => { const count = Number(sidebarCounts[s] || 0); return `<button type="button" class="sidebar-status-btn ${((state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus) === s) ? "active" : ""}" data-sidebar-status="${esc(s)}" style="display:flex!important;width:100%!important;justify-content:space-between!important">${esc(s)} <span>${count}</span></button>`; }).join("")}</div>` : "";
+  const sidebarStatusFilter = ["lrm", "lrm_tl"].includes(state.user?.userType) ? `<div class="sidebar-status" style="display:grid!important;gap:7px!important;margin:12px 4px 0!important"><button type="button" class="sidebar-status-btn ${!(state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus) ? "active" : ""}" data-sidebar-status="" style="display:flex!important;width:100%!important;justify-content:space-between!important">Total Leads <span>${totalCount}</span></button><button type="button" class="sidebar-status-btn ${(state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status === "unmarked" : state.leadFilters.lrmStatus === "unmarked") ? "active" : ""}" data-sidebar-status="unmarked" style="display:flex!important;width:100%!important;justify-content:space-between!important">Unmarked Leads <span>${Number(sidebarCounts.__unmarked || 0)}</span></button>${lrmLeadStatuses.filter((s) => s !== "New Lead").map((s) => { const count = Number(sidebarCounts[s] || 0); return `<button type="button" class="sidebar-status-btn ${((state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus) === s) ? "active" : ""}" data-sidebar-status="${esc(s)}" style="display:flex!important;width:100%!important;justify-content:space-between!important">${esc(s)} <span>${count}</span></button>`; }).join("")}</div>` : "";
   app.innerHTML = `<div class="shell"><aside class="side"><div class="brand"><div class="mark"></div><div>Zen Grid Solar<div class="sub">${esc(state.user?.firstName || "User")} / ${accessLabel}</div></div></div><div class="nav">${navMarkup}${sidebarStatusFilter}</div><button class="btn danger" style="margin-top:20px;width:100%" id="logout">Logout</button></aside><main class="main">${content}</main></div>`;
   document.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => switchView(b.dataset.view));
   document.querySelectorAll("[data-sidebar-status]").forEach((b) => b.onclick = () => { const status = b.dataset.sidebarStatus || ""; if (state.user?.userType === "lrm_tl") { state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), status, assignment: "" }; state.lrmLeadPage = 1; } else { state.leadFilters.lrmStatus = status; state.pages.leads = 1; } switchView("leads"); });
