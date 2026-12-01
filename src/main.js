@@ -247,10 +247,10 @@ async function loadSidebarStatusCounts() {
   if (!['lrm', 'lrm_tl'].includes(state.user?.userType)) return {};
   const scope = state.user?.userType === "lrm_tl" ? "&teamScoped=true" : "";
   const [totalResult, unmarkedResult, ...results] = await Promise.all([
-    api(`/leads/mine?limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
-    api(`/leads/mine?unmarked=true&limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
+    api(`/admin/pages/leads?limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
+    api(`/admin/pages/leads?unmarked=true&limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
     ...lrmLeadStatuses.map((status) =>
-    api(`/leads/mine?lrmStatus=${encodeURIComponent(status)}${state.user?.userType === "lrm_tl" ? "&teamScoped=true" : ""}&limit=1&page=1`)
+      api(`/admin/pages/leads?lrmStatus=${encodeURIComponent(status)}${state.user?.userType === "lrm_tl" ? "&teamScoped=true" : ""}&limit=1&page=1`)
       .catch(() => ({ pagination: { total: 0 } }))
   )]);
   return Object.fromEntries([["__total", Number(totalResult?.pagination?.total || 0)], ["__unmarked", Number(unmarkedResult?.pagination?.total || 0)], ...lrmLeadStatuses.map((status, index) => [
