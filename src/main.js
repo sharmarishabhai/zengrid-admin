@@ -487,6 +487,9 @@ async function loadLeadPageData(requestId = ++loadSequence) {
 async function loadDashboardPageData(requestId = ++loadSequence) {
   try {
     const endpoint = isAdmin() ? "/leads" : "/leads/mine";
+    const freshLeadCountRequest = (isAdmin() || ["lrm", "lrm_tl"].includes(state.user?.userType))
+      ? api("/admin/pages/fresh-leads?limit=1&page=1").catch(() => ({ pagination: { total: 0 } }))
+      : Promise.resolve({ pagination: { total: 0 } });
     const requests = [
       api("/admin/pages/dashboard"),
       api(`${endpoint}?limit=25&page=1`),
@@ -496,6 +499,7 @@ async function loadDashboardPageData(requestId = ++loadSequence) {
     const sidebarStatusCountRequest = loadSidebarStatusCounts();
     const results = await Promise.allSettled(requests);
     const sidebarStatusCounts = await sidebarStatusCountRequest;
+    const freshLeadCountResult = await freshLeadCountRequest;
     if (requestId !== loadSequence) return;
     const value = (index, fallback = {}) => results[index]?.status === "fulfilled" ? results[index].value : fallback;
     const summary = value(0, { summary: {} });
@@ -507,6 +511,7 @@ async function loadDashboardPageData(requestId = ++loadSequence) {
       reports: ["lrm", "lrm_tl"].includes(state.user?.userType) ? value(3, { reports: [] }).reports || [] : state.reports,
       lrms: state.user?.userType === "lrm_tl" ? value(4, { users: [] }).users || [] : state.lrms,
       sidebarStatusCounts,
+      freshLeadCount: Number(freshLeadCountResult.pagination?.total || 0),
     });
     if (results.some((result) => result.status === "rejected")) toast("Some dashboard data was unavailable; available data loaded");
     render();
@@ -520,6 +525,9 @@ async function loadDashboardPageData(requestId = ++loadSequence) {
 async function loadSinglePageData(requestId = ++loadSequence) {
   const view = state.view;
   try {
+    const freshLeadCountRequest = (isAdmin() || ["lrm", "lrm_tl"].includes(state.user?.userType))
+      ? api("/admin/pages/fresh-leads?limit=1&page=1").catch(() => ({ pagination: { total: 0 } }))
+      : Promise.resolve({ pagination: { total: 0 } });
     const month = encodeURIComponent(state.performanceMonth || new Date().toISOString().slice(0, 7));
     const date = encodeURIComponent(state.reportDateFilter || new Date().toISOString().slice(0, 10));
     const loadAllMaintenancePlants = async () => {
@@ -546,6 +554,7 @@ async function loadSinglePageData(requestId = ++loadSequence) {
       maintenance: () => [loadAllMaintenancePlants(), api("/admin/pages/maintenance/tasks")],
     }[view]();
     const results = await Promise.allSettled(calls);
+    const freshLeadCountResult = await freshLeadCountRequest;
     if (requestId !== loadSequence) return;
     const value = (index, fallback = {}) => results[index]?.status === "fulfilled" ? results[index].value : fallback;
     if (view.startsWith("performance")) state.performance = value(0, { sc: [], lrm: [] });
@@ -564,6 +573,7 @@ async function loadSinglePageData(requestId = ++loadSequence) {
     }
     if (view === "plants") state.plants = value(0, { plants: [] }).plants || [];
     if (view === "maintenance") state.maintenance = { plants: value(0, { plants: [] }).plants || [], tasks: value(1, { tasks: [] }).tasks || [] };
+    state.freshLeadCount = Number(freshLeadCountResult.pagination?.total || 0);
     if (results.some((result) => result.status === "rejected")) toast("Some page data was unavailable; available data loaded");
     render();
   } catch (error) {
