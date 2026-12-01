@@ -1124,7 +1124,19 @@ function openAssign(id) {
   modal("Assign Lead", `<div class="field"><label>Assign to SC</label><select name="assignedToUserId" required>${state.scs.map((u) => `<option value="${u._id}">${esc(u.firstName)} ${esc(u.lastName)}</option>`).join("")}</select></div><div class="grid two" style="margin-top:12px"><div class="field"><label>Meeting Date</label><input type="date" name="meetingDate" value="${esc(lead?.meetingDate)}"></div><div class="field"><label>Meeting Time</label><input type="time" name="meetingTime" value="${esc(lead?.meetingTime)}"></div></div>`, (data) => api(`/leads/${id}/assign`, { method: "PATCH", body: JSON.stringify(data) }), false);
 }
 
-function openNewQuote(id) {
+async function openNewQuote(id) {
+  // Quotation creation can be opened directly from Lead Management. Do not
+  // depend on the Configuration page having been visited first.
+  const requiredConfigTypes = ["system-size", "solar-panel", "inverter", "structure-type", "wiring", "tax-subsidy"];
+  if (!requiredConfigTypes.every((type) => state.configs.some((item) => item.type === type))) {
+    try {
+      const result = await api("/config");
+      state.configs = result.items || [];
+    } catch (error) {
+      toast(error.message || "Unable to load quotation configuration");
+      return;
+    }
+  }
   const lead = state.leads.find((l) => l._id === id);
   const options = (type) => active(type).map((x) => `<option value="${x._id}" data-price="${x.systemPrice || 0}">${esc(x.name)}</option>`).join("");
   const tax = quoteTaxDefaults();
