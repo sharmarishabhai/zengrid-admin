@@ -801,6 +801,8 @@ async function leadDetailModal(id) {
     // Keep the list record usable if the detail request fails.
   }
   const remarks = [lead.note, lead.remarks, lead.remark, lead.comments].filter(Boolean).join("\n");
+  let remarkHistory = [];
+  try { remarkHistory = (await api(`/leads/${encodeURIComponent(id)}/remarks`)).remarks || []; } catch (error) { /* legacy deployments may not expose history yet */ }
   const docs = [
     { label: "Quotes", count: state.quotes.filter((x) => leadKey(x.leadId) === id).length, type: "quote" },
     { label: "Receipts", count: state.payments.filter((x) => leadKey(x.leadId) === id).length, type: "payment" },
@@ -827,7 +829,7 @@ async function leadDetailModal(id) {
           <div><div class="meta-title">Meeting</div><div class="meta-value">${esc(lead.meetingDate || "Not scheduled")}</div></div>
           <div><div class="meta-title">Time</div><div class="meta-value">${esc(lead.meetingTime || "-")}</div></div>
         </div>
-        ${remarks ? `<div class="card" style="margin-top:14px;background:#faf7ff"><div class="meta-title">Remarks / Notes</div><div class="meta-value" style="white-space:pre-wrap">${esc(remarks)}</div></div>` : `<div class="card" style="margin-top:14px;background:#faf7ff"><div class="meta-title">Remarks / Notes</div><div class="muted">No remarks added yet.</div></div>`}
+        ${remarks ? `<div class="card" style="margin-top:14px;background:#faf7ff"><div class="meta-title">Remarks / Notes</div><div class="meta-value" style="white-space:pre-wrap">${esc(remarks)}</div>${remarkHistory.length ? `<div style="margin-top:10px;border-top:1px solid #e5deef;padding-top:8px">${remarkHistory.map((item) => `<div class="muted" style="margin-top:6px"><b>${esc(item.actor || "User")}</b> · ${esc(new Date(item.createdAt).toLocaleString())}</div>`).join("")}</div>` : `<div class="muted" style="margin-top:8px">Updated ${esc(new Date(lead.updatedAt).toLocaleString())}</div>`}</div>` : `<div class="card" style="margin-top:14px;background:#faf7ff"><div class="meta-title">Remarks / Notes</div><div class="muted">No remarks added yet.</div></div>`}
       </div>
       <div class="card">
         <h3>Lead Documents</h3>
