@@ -175,7 +175,7 @@ const maskPhone = (v) => {
 const customerPhone = (v) => {
   const phone = String(v || "");
   if (!phone) return esc("-");
-  return `<span class="masked-phone" data-phone="${esc(phone)}">${esc(maskPhone(phone))}</span><button type="button" class="phone-reveal" data-reveal-phone title="View phone number" aria-label="View phone number">👁</button>`;
+  return `<span class="masked-phone" data-phone="${esc(phone)}" data-masked="${esc(maskPhone(phone))}">${esc(maskPhone(phone))}</span><button type="button" class="phone-reveal" data-reveal-phone title="View phone number" aria-label="View phone number">👁</button>`;
 };
 const docContactActions = (type, row) => {
   const label = type === "quote" ? "Quotation" : type === "payment" ? "Payment Receipt" : "GST Invoice";
@@ -1337,10 +1337,17 @@ function viewGstPdf(g) {
 
 function bind() {
   document.querySelectorAll("[data-reveal-phone]").forEach((button) => button.onclick = () => {
+    // Keep only one customer number revealed at a time across the whole page.
+    document.querySelectorAll(".masked-phone").forEach((phone) => {
+      phone.textContent = phone.dataset.masked || maskPhone(phone.dataset.phone || "");
+    });
+    document.querySelectorAll("[data-reveal-phone]").forEach((otherButton) => {
+      otherButton.hidden = false;
+    });
     const value = button.previousElementSibling;
     if (!value) return;
     value.textContent = value.dataset.phone || "-";
-    button.remove();
+    button.hidden = true;
   });
   document.querySelector("#refresh")?.addEventListener("click", loadData);
   const lrmToolbar = document.querySelector('[data-lrm-tab="unassigned"]')?.parentElement;
