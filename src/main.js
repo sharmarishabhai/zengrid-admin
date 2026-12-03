@@ -174,7 +174,7 @@ const maskPhone = (v) => {
 };
 const customerPhone = (v) => {
   const phone = String(v || "");
-  if (!isLrm() || !phone) return esc(phone || "-");
+  if (!phone) return esc("-");
   return `<span class="masked-phone" data-phone="${esc(phone)}">${esc(maskPhone(phone))}</span><button type="button" class="phone-reveal" data-reveal-phone title="View phone number" aria-label="View phone number">👁</button>`;
 };
 const docContactActions = (type, row) => {
@@ -632,6 +632,7 @@ function renderLogin() {
 }
 
 function modal(title, body, onSave, wide = true) {
+  document.querySelectorAll(".modalback").forEach((node) => node.remove());
   const host = document.createElement("div");
   host.className = "modalback";
   host.innerHTML = `<form class="modal" style="${wide ? "" : "width:min(520px,100%)"}"><div class="modalhead"><h2>${title}</h2><button type="button" class="btn icon-btn icon-close" aria-label="Close" data-close>${icon("close")}</button></div>${body}<div class="toolbar" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></div></form>`;
@@ -658,6 +659,7 @@ function modal(title, body, onSave, wide = true) {
 }
 
 function infoModal(title, body) {
+  document.querySelectorAll(".modalback").forEach((node) => node.remove());
   const host = document.createElement("div");
   host.className = "modalback";
   host.innerHTML = `<div class="modal"><div class="modalhead"><h2>${title}</h2><button type="button" class="btn icon-btn icon-close" aria-label="Close" data-close>${icon("close")}</button></div>${body}</div>`;
@@ -790,6 +792,7 @@ function leadHistory(id) {
 }
 
 async function leadDetailModal(id) {
+  document.querySelectorAll(".modalback").forEach((node) => node.remove());
   let lead = state.leads.find((l) => l._id === id);
   if (!lead) return;
   // List endpoints may project fields for speed. Fetch the complete lead so
