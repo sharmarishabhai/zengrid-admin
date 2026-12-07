@@ -418,8 +418,24 @@ async function loadLeadPageData(requestId = ++loadSequence) {
     const requestedPage = userType === "lrm_tl" && state.view === "lead-management" ? state.lrmLeadPage : state.pages.leads || 1;
     const params = new URLSearchParams({ limit: "25", page: String(requestedPage) });
     if (fresh) params.set("fresh", "true");
-    if (userType === "lrm_tl" && state.view === "leads") {
-    const filter = state.lrmLeadFilter || {};
+    if (userType === "lrm_tl" && state.view === "lead-management") {
+      // LRM TL lead management uses the full lead filter panel. The previous
+      // condition checked `leads` (a route that is not used here), so none of
+      // these filters reached the API.
+      const f = state.leadFilters || {};
+      if (f.q) params.set("q", f.q);
+      if (f.leadStatus) params.set("status", f.leadStatus);
+      if (f.lrmStatus) f.lrmStatus === "unmarked" ? params.set("unmarked", "true") : params.set("lrmStatus", f.lrmStatus);
+      if (f.source) params.set("source", f.source);
+      if (f.assignedToUserId) params.set("assignedToUserId", f.assignedToUserId);
+      if (f.assignedByUserId) params.set("lrmAssignedToUserId", f.assignedByUserId);
+      if (f.meeting) params.set("meeting", f.meeting);
+      if (f.meetingDateFrom) params.set("meetingDateFrom", f.meetingDateFrom);
+      if (f.meetingDateTo) params.set("meetingDateTo", f.meetingDateTo);
+      if (f.followUpDateFrom) params.set("followUpDateFrom", f.followUpDateFrom);
+      if (f.followUpDateTo) params.set("followUpDateTo", f.followUpDateTo);
+    } else if (userType === "lrm_tl") {
+      const filter = state.lrmLeadFilter || {};
       if (filter.assignment) params.set("assignment", filter.assignment);
       if (filter.status) filter.status === "unmarked" ? params.set("unmarked", "true") : params.set("lrmStatus", filter.status);
       if (filter.lrmId) params.set("lrmAssignedToUserId", filter.lrmId);
