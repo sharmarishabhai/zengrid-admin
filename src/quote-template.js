@@ -14,8 +14,6 @@ return `<!doctype html><html><head><meta charset="utf-8"><title>Quote - ${esc(q.
 export function renderQuoteDocument(q, helpers) {
   const html = renderQuoteDocumentBase(q, helpers);
   const finalPage = '<div class="page"><img class="img" src="/quote-assets/last.png" alt="Happy Customers, Happy Homes"></div>';
-  const marker = '<div class="page content">' + html.split('<div class="page content">')[html.split('<div class="page content">').length - 1];
-  const start = html.lastIndexOf('<div class="page content">');
   const bodyEnd = html.lastIndexOf('</body>');
-  return start > -1 && bodyEnd > start ? html.slice(0, start) + finalPage + html.slice(bodyEnd) : html;
+  return bodyEnd > -1 ? html.slice(0, bodyEnd) + finalPage + html.slice(bodyEnd) : html;
 }
