@@ -1020,7 +1020,7 @@ function configForm(pageKey, c = {}) {
   return `<div class="grid two">${fields.map((field) => {
     if (field === "status") return `<div class="field"><label>Status</label><select name="status"><option ${c.status === "active" ? "selected" : ""}>active</option><option ${c.status === "inactive" ? "selected" : ""}>inactive</option></select></div>`;
     const type = ["sizeKw", "systemPrice", "watt", "gstPercent", "centralSubsidy", "upnedaSubsidy"].includes(field) ? "number" : "text";
-    const step = field === "gstPercent" ? ` step="0.01"` : "";
+    const step = field === "sizeKw" ? ` step="any"` : field === "gstPercent" ? ` step="0.01"` : "";
     return `<div class="field"><label>${fieldLabel(field)}</label><input name="${field}" type="${type}"${step} ${field === "name" ? "required" : ""} value="${esc(c[field])}"></div>`;
   }).join("")}</div>`;
 }
@@ -1309,8 +1309,9 @@ function viewQuotePdf(q) {
   const discounts = Number(q.discount1 || 0) + Number(q.discount2 || 0) + Number(q.extraDiscount || 0);
   const netPrice = Number(q.netPrice || price - discounts);
   const netEff = Number(q.netEffectivePrice || 0);
-  const panelWatt = Number(String(q.panel || "").match(/\d{3}/)?.[0] || 540);
-  const panels = Math.max(1, Math.round((Number(String(q.systemSize || "").replace(/[^\d.]/g, "")) || 3) * 1000 / panelWatt));
+  const panelWatt = Number(String(q.panel || "").match(/\d{3,4}/)?.[0] || 540);
+  const sizeKw = Number(String(q.systemSize || "").match(/\d+(?:\.\d+)?/)?.[0] || 0);
+  const panels = Math.max(1, Math.round(sizeKw * 1000 / panelWatt));
   const dateStr = fmtDocDate(q.createdAt);
   const qNum = q.quoteNo || "ZGS-Q";
   openDocument(`<!DOCTYPE html><html><head><meta charset="UTF-8"/><title>Quote - ${esc(q.leadName)}</title>
