@@ -93,6 +93,7 @@ const state = {
   reportDateFilter: new Date().toISOString().slice(0, 10),
   performanceMonth: new Date().toISOString().slice(0, 7),
   performancePeriod: "month",
+  loginChallenge: null,
   lrmLeadPage: 1,
   lrmLeadPageSize: 25,
   // LRM TL Lead Management starts with the complete lead set; assignment is
@@ -640,6 +641,7 @@ function renderLogin() {
     setLoading(true);
     try {
       const data = await fetchWithTimeout(apiUrl("/auth/login"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: email.value.trim(), password: password.value }) }).then((r) => r.json().then((d) => r.ok ? d : Promise.reject(d)));
+      if (data.requiresOtp) return renderLoginOtp(data);
       Object.assign(state, { accessToken: data.accessToken, refreshToken: data.refreshToken, user: data.user });
       localStorage.setItem("zg_admin_access", data.accessToken);
       localStorage.setItem("zg_admin_refresh", data.refreshToken);
@@ -647,6 +649,18 @@ function renderLogin() {
       switchView("dashboard");
     } catch (e) { toast(e.message || "Login failed"); } finally { setLoading(false); }
   };
+}
+
+function renderLoginOtp(challenge) {
+  state.loginChallenge = challenge;
+  app.innerHTML = `<div class="login"><div class="loginbox"><div class="brand"><div class="mark"></div><div>Zen Grid Solar<div class="sub">Admin CRM</div></div></div><h1>Verify your email</h1><p class="muted">We sent a 6-digit code to ${challenge.maskedEmail || "your email"}.</p><div class="grid"><div class="field"><label>Verification code</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus></div><button class="btn primary" id="verifyOtp">Verify and sign in</button><button class="btn" id="resendOtp" type="button">Resend code</button><button class="btn" id="backToLogin" type="button">Back to login</button><p id="otpMessage" class="muted"></p></div></div></div>`;
+  const message = document.querySelector("#otpMessage");
+  document.querySelector("#verifyOtp").onclick = async () => {
+    const button = document.querySelector("#verifyOtp"); button.disabled = true;
+    try { const data = await fetchWithTimeout(apiUrl("/auth/login/verify-otp"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challengeId: challenge.challengeId, otp: document.querySelector("#otp").value.trim() }) }).then((r) => r.json().then((d) => r.ok ? d : Promise.reject(d))); Object.assign(state, { accessToken: data.accessToken, refreshToken: data.refreshToken, user: data.user, loginChallenge: null }); localStorage.setItem("zg_admin_access", data.accessToken); localStorage.setItem("zg_admin_refresh", data.refreshToken); localStorage.setItem("zg_admin_user", JSON.stringify(data.user)); switchView("dashboard"); } catch (e) { message.textContent = e.message || "Verification failed"; button.disabled = false; }
+  };
+  document.querySelector("#resendOtp").onclick = async () => { try { const data = await fetchWithTimeout(apiUrl("/auth/login/resend-otp"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ challengeId: challenge.challengeId }) }).then((r) => r.json().then((d) => r.ok ? d : Promise.reject(d))); challenge.challengeId = data.challengeId; challenge.maskedEmail = data.maskedEmail; message.textContent = "A new code was sent."; } catch (e) { message.textContent = e.message || "Could not resend code"; } };
+  document.querySelector("#backToLogin").onclick = () => { state.loginChallenge = null; renderLogin(); };
 }
 
 function modal(title, body, onSave, wide = true) {
