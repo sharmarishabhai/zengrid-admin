@@ -937,7 +937,7 @@ function leadsView() {
 }
 
 function lrmTeamLeadLeadsView() {
-  const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk", "Won"];
+  const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk", "Won", "Follow Up", "Installed plant"];
   const selected = new Set(state.selectedLrmLeadIds);
   const filter = state.lrmLeadFilter || { q: "", status: "", assignment: "unassigned", lrmId: "" };
   const q = String(filter.q || "").toLowerCase();
