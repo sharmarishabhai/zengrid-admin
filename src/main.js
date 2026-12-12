@@ -24,7 +24,7 @@ const apiUrl = (path) => `${API_BASE}/${String(path).replace(/^\/+/, "")}`;
 const app = document.querySelector("#app");
 
 const leadStatuses = ["New Lead", "Contacted", "Interested", "Follow Up", "Not Available", "Not Picking Call", "Rescheduled", "Not Interested", "Won", "Lost"];
-const lrmLeadStatuses = ["New Lead", "Call Back", "Hot", "Average", "Cold", "Junk", "Won"];
+const lrmLeadStatuses = ["New Lead", "Call Back", "Hot", "Average", "Cold", "Junk", "Won", "Follow Up", "Installed plant"];
 const floors = ["G", "G+1", "G+2", "G+3", "G+4", "G+5"];
 const configLabels = {
   "system-size": "System Size",
@@ -621,7 +621,7 @@ async function loadLrmOwnerStatusCounts(lrmId) {
     state.lrmOwnerStatusCounts = {};
     return;
   }
-  const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk", "Won"];
+  const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk", "Won", "Follow Up", "Installed plant"];
   const [totalResult, unmarkedResult, ...results] = await Promise.all([
     api(`/admin/pages/leads?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
     api(`/admin/pages/leads?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&unmarked=true&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
