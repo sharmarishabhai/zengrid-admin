@@ -653,7 +653,7 @@ function renderLogin() {
 
 function renderLoginOtp(challenge) {
   state.loginChallenge = challenge;
-  app.innerHTML = `<div class="login"><div class="loginbox"><div class="brand"><div class="mark"></div><div>Zen Grid Solar<div class="sub">Admin CRM</div></div></div><h1>Verify your email</h1><p class="muted">We sent a 6-digit code to ${challenge.maskedEmail || "your email"}.</p><div class="grid"><div class="field"><label>Verification code</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" autofocus></div><button class="btn primary" id="verifyOtp">Verify and sign in</button><button class="btn" id="resendOtp" type="button">Resend code</button><button class="btn" id="backToLogin" type="button">Back to login</button><p id="otpMessage" class="muted"></p></div></div></div>`;
+  app.innerHTML = `<div class="login"><div class="loginbox"><div class="brand"><div class="mark"></div><div>Zen Grid Solar<div class="sub">Admin CRM</div></div></div><h1>Verify your email</h1><p class="muted">We sent a 6-digit code to ${challenge.maskedEmail || "your email"}.</p><div class="grid"><div class="field"><label>Verification code</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" autofocus></div><button class="btn primary" id="verifyOtp">Verify and sign in</button><button class="btn" id="resendOtp" type="button">Resend code</button><button class="btn" id="backToLogin" type="button">Back to login</button><p id="otpMessage" class="muted"></p></div></div></div>`;
   const message = document.querySelector("#otpMessage");
   document.querySelector("#verifyOtp").onclick = async () => {
     const button = document.querySelector("#verifyOtp"); button.disabled = true;
