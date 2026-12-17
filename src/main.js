@@ -1109,9 +1109,7 @@ function reportForm(r = {}) {
     <div class="field"><label>Date</label><input type="date" name="reportDate" value="${esc(r.reportDate || new Date().toISOString().slice(0,10))}"></div>
     <div class="field"><label>Total Calls</label><input type="number" name="totalCalls" value="${r.totalCalls || ""}"></div>
     <div class="field"><label>Connected Calls</label><input type="number" name="connectedCalls" value="${r.connectedCalls || ""}"></div>
-    <div class="field"><label>Meetings Scheduled</label><input type="number" name="meetingsScheduled" value="${r.meetingsScheduled || ""}"></div>
-    <div class="field"><label>Meetings Done</label><input type="number" name="meetingsDone" value="${r.meetingsDone || ""}"></div>
-    <div class="field"><label>Orders Closed</label><input type="number" name="ordersClosed" value="${r.ordersClosed || ""}"></div>
+    <div class="field" style="grid-column:1/-1"><small class="muted">Meetings scheduled/done and orders closed are calculated automatically from lead assignments, meeting status, and Won status.</small></div>
     <div class="field" style="grid-column:1/-1"><label>Note</label><textarea name="note">${esc(r.note || "")}</textarea></div>
   </div>`;
 }
