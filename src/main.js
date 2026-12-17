@@ -333,7 +333,7 @@ async function loadData() {
     baseCalls.push(
       api("/activities/meetings"),
       api("/followups"),
-      canLoadLrmResources ? api(`/activities/performance?${state.performancePeriod === "all" ? "period=all" : `month=${encodeURIComponent(state.performanceMonth || new Date().toISOString().slice(0, 7))}`}`) : Promise.resolve({ sc: [], lrm: [] }),
+      canLoadLrmResources ? api(`/activities/performance/${isAdmin() ? "admin" : state.user?.userType === "lrm_tl" ? "team" : "me"}?${state.performancePeriod === "all" ? "period=all" : `month=${encodeURIComponent(state.performanceMonth || new Date().toISOString().slice(0, 7))}`}`) : Promise.resolve({ sc: [], lrm: [] }),
       canLoadLrmResources ? api(`/activities/daily-reports?reportDate=${encodeURIComponent(state.reportDateFilter || new Date().toISOString().slice(0, 10))}`) : Promise.resolve({ reports: [] })
     );
     // Plant locations are only available to admins and SCs. Do not let the
@@ -510,7 +510,7 @@ async function loadDashboardPageData(requestId = ++loadSequence) {
       ? api("/admin/pages/fresh-leads?limit=1&page=1").catch(() => ({ pagination: { total: 0 } }))
       : Promise.resolve({ pagination: { total: 0 } });
     const requests = [
-      api("/admin/pages/dashboard"),
+      api(`/admin/pages/dashboard/${isAdmin() ? "admin" : state.user?.userType === "lrm_tl" ? "lrm-tl" : "lrm"}`),
       api(`${endpoint}?limit=25&page=1`),
     ];
     if (["lrm", "lrm_tl"].includes(state.user?.userType)) requests.push(api("/users/scs"), api("/activities/daily-reports?reportDate=" + encodeURIComponent(state.reportDateFilter)));
@@ -562,9 +562,9 @@ async function loadSinglePageData(requestId = ++loadSequence) {
       return { ...({ success: true }), plants };
     };
     const calls = {
-      performance: () => [api(`/admin/pages/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
-      "performance-sc": () => [api(`/admin/pages/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
-      "performance-lrm": () => [api(`/admin/pages/performance?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
+      performance: () => [api(`/admin/pages/performance/${isAdmin() ? "admin" : "team"}?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
+      "performance-sc": () => [api(`/admin/pages/performance/admin?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
+      "performance-lrm": () => [api(`/admin/pages/performance/${isAdmin() ? "lrm" : "me"}?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
       report: () => [api(`/admin/pages/reports?reportDate=${date}`)],
       records: () => [api("/admin/pages/records/quotes?limit=500"), api("/admin/pages/records/payments?limit=500"), api("/admin/pages/records/gst?limit=500")],
       configuration: () => [api("/admin/pages/configuration")],
@@ -804,7 +804,7 @@ function lrmDashboardView() {
   const teamLead = state.user?.userType === "lrm_tl";
   return `${top(teamLead ? "LRM Team Lead Dashboard" : "LRM Dashboard", teamLead ? "Manage your team’s leads, quality and assignments." : "Your leads, calls, scheduled meetings and closures.")}
   <div class="stats">
-    ${[[teamLead ? "Total Leads" : "My Leads", scopedTotal], ...(teamLead ? [["Team Members", state.lrms.filter((u) => u.userType === "lrm").length], ["Assigned Leads", s.totalAssignedLeads || 0]] : [["Assigned", state.leads.filter((l) => l.assignedToUserId).length]]), ["Closed Leads", dashboardClosed], ["Conversion", `${conversion}%`]].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v || 0}</div></div>`).join("")}
+    ${[[teamLead ? "Total Leads" : "My Leads", scopedTotal], ...(teamLead ? [["Team Members", state.lrms.filter((u) => u.userType === "lrm").length], ["Assigned Leads", s.totalAssignedLeads || 0]] : [["Assigned", s.assignedToSc || 0]]), ["Closed Leads", dashboardClosed], ["Conversion", `${conversion}%`]].map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v || 0}</div></div>`).join("")}
   </div>${dashboardVisuals()}
   <div class="grid two" style="margin-top:14px">
   <div class="card"><h3>Recent Leads</h3>${recent.map((l) => `<div class="card" style="margin-top:8px"><b>${esc(l.customerName)}</b><div class="muted">${customerPhone(l.phone)} / ${esc(l.area)} / ${esc(l.leadStatus)}</div></div>`).join("") || `<div class="empty">No recent leads</div>`}</div>
