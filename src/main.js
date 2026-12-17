@@ -562,7 +562,7 @@ async function loadSinglePageData(requestId = ++loadSequence) {
       return { ...({ success: true }), plants };
     };
     const calls = {
-      performance: () => [api(`/admin/pages/performance/${isAdmin() ? "admin" : "team"}?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
+      performance: () => [api(`/admin/pages/performance/${isAdmin() ? "admin" : state.user?.userType === "lrm_tl" ? "team" : "me"}?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
       "performance-sc": () => [api(`/admin/pages/performance/admin?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
       "performance-lrm": () => [api(`/admin/pages/performance/${isAdmin() ? "lrm" : "me"}?${state.performancePeriod === "all" ? "period=all" : `month=${month}`}`)],
       report: () => [api(`/admin/pages/reports?reportDate=${date}`)],
