@@ -46,6 +46,7 @@ const configPages = {
 const adminRoutes = {
   dashboard: "/dashboard",
   leads: "/leads",
+  "lrm-management": "/lrm-management",
   "fresh-leads": "/fresh-leads",
   "lead-management": "/lead-management",
   plants: "/plants",
@@ -247,13 +248,15 @@ async function api(path, options = {}) {
 }
 
 async function loadSidebarStatusCounts() {
-  if (!['lrm', 'lrm_tl'].includes(state.user?.userType)) return {};
+  const adminLrmWorkspace = isAdmin() && state.view === "lrm-management";
+  if (!['lrm', 'lrm_tl'].includes(state.user?.userType) && !adminLrmWorkspace) return {};
+  const endpoint = adminLrmWorkspace ? "/admin/pages/lrm-management" : "/admin/pages/leads";
   const scope = state.user?.userType === "lrm_tl" ? "&teamScoped=true" : "";
   const [totalResult, unmarkedResult, ...results] = await Promise.all([
-    api(`/admin/pages/leads?limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
-    api(`/admin/pages/leads?unmarked=true&limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
+    api(`${endpoint}?limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
+    api(`${endpoint}?unmarked=true&limit=1&page=1${scope}`).catch(() => ({ pagination: { total: 0 } })),
     ...lrmLeadStatuses.map((status) =>
-      api(`/admin/pages/leads?lrmStatus=${encodeURIComponent(status)}${state.user?.userType === "lrm_tl" ? "&teamScoped=true" : ""}&limit=1&page=1`)
+      api(`${endpoint}?lrmStatus=${encodeURIComponent(status)}${state.user?.userType === "lrm_tl" ? "&teamScoped=true" : ""}&limit=1&page=1`)
       .catch(() => ({ pagination: { total: 0 } }))
   )]);
   return Object.fromEntries([["__total", Number(totalResult?.pagination?.total || 0)], ["__unmarked", Number(unmarkedResult?.pagination?.total || 0)], ...lrmLeadStatuses.map((status, index) => [
@@ -287,13 +290,13 @@ async function loadData() {
       state.user = me.user;
     }
     if (state.view === "dashboard") return loadDashboardPageData(requestId);
-    if (["leads", "fresh-leads", "lead-management"].includes(state.view)) {
+    if (["leads", "fresh-leads", "lead-management", "lrm-management"].includes(state.view)) {
       return loadLeadPageData(requestId);
     }
     if (["performance", "performance-sc", "performance-lrm", "report", "records", "configuration", "team", "plants", "maintenance"].includes(state.view)) {
       return loadSinglePageData(requestId);
     }
-    const isFullLrmLeadManagement = state.user?.userType === "lrm_tl" && state.view === "lead-management";
+    const isFullLrmLeadManagement = (state.user?.userType === "lrm_tl" && state.view === "lead-management") || (isAdmin() && state.view === "lrm-management");
     const leadFilter = state.view === "fresh-leads" ? {} : state.user?.userType === "lrm_tl" && !isFullLrmLeadManagement ? (state.lrmLeadFilter || { assignment: "unassigned" }) : {};
     const fullPersonalLrm = state.user?.userType === "lrm";
     const leadParams = new URLSearchParams({ limit: isFullLrmLeadManagement || fullPersonalLrm ? "5000" : String(state.lrmLeadPageSize || 25), page: "1" });
@@ -418,14 +421,15 @@ async function loadLeadPageData(requestId = ++loadSequence) {
   try {
     const userType = state.user?.userType;
     const fresh = state.view === "fresh-leads";
-    const requestedPage = userType === "lrm_tl" && state.view === "lead-management" ? state.lrmLeadPage : state.pages.leads || 1;
+    const lrmWorkspace = (userType === "lrm_tl" && state.view === "lead-management") || (isAdmin() && state.view === "lrm-management");
+    const requestedPage = lrmWorkspace ? state.lrmLeadPage : state.pages.leads || 1;
     const params = new URLSearchParams({ limit: "25", page: String(requestedPage) });
     if (fresh) params.set("fresh", "true");
-    if (userType === "lrm_tl" && state.view === "lead-management") {
+    if (lrmWorkspace) {
       // LRM TL lead management uses the full lead filter panel. The previous
       // condition checked `leads` (a route that is not used here), so none of
       // these filters reached the API.
-      const f = state.leadFilters || {};
+      const f = isAdmin() && state.view === "lrm-management" ? (state.lrmLeadFilter || {}) : (state.leadFilters || {});
       if (f.q) params.set("q", f.q);
       if (f.leadStatus) params.set("status", f.leadStatus);
       if (f.lrmStatus) f.lrmStatus === "unmarked" ? params.set("unmarked", "true") : params.set("lrmStatus", f.lrmStatus);
@@ -437,6 +441,11 @@ async function loadLeadPageData(requestId = ++loadSequence) {
       if (f.meetingDateTo) params.set("meetingDateTo", f.meetingDateTo);
       if (f.followUpDateFrom) params.set("followUpDateFrom", f.followUpDateFrom);
       if (f.followUpDateTo) params.set("followUpDateTo", f.followUpDateTo);
+      if (isAdmin() && state.view === "lrm-management") {
+        if (f.assignment) params.set("assignment", f.assignment);
+        if (f.status) f.status === "unmarked" ? params.set("unmarked", "true") : params.set("lrmStatus", f.status);
+        if (f.lrmId) params.set("lrmAssignedToUserId", f.lrmId);
+      }
     } else if (userType === "lrm_tl") {
       const filter = state.lrmLeadFilter || {};
       if (filter.assignment) params.set("assignment", filter.assignment);
@@ -444,7 +453,7 @@ async function loadLeadPageData(requestId = ++loadSequence) {
       if (filter.lrmId) params.set("lrmAssignedToUserId", filter.lrmId);
       if (filter.q) params.set("q", filter.q);
     }
-    if (isAdmin()) {
+    if (isAdmin() && !lrmWorkspace) {
       const f = state.leadFilters || {};
       if (f.q) params.set("q", f.q);
       if (f.leadStatus) params.set("status", f.leadStatus);
@@ -469,7 +478,7 @@ async function loadLeadPageData(requestId = ++loadSequence) {
       if (f.followUpDateFrom) params.set("followUpDateFrom", f.followUpDateFrom);
       if (f.followUpDateTo) params.set("followUpDateTo", f.followUpDateTo);
     }
-    const endpoint = state.view === "fresh-leads" ? "/admin/pages/fresh-leads" : "/admin/pages/leads";
+    const endpoint = state.view === "fresh-leads" ? "/admin/pages/fresh-leads" : state.view === "lrm-management" ? "/admin/pages/lrm-management" : "/admin/pages/leads";
     const requests = [api(`${endpoint}?${params.toString()}`)];
     if (isAdmin()) requests.push(api("/users"), api("/users/lrms"), api("/users/scs"));
     else if (["lrm", "lrm_tl"].includes(userType)) requests.push(api("/users/scs"));
@@ -492,7 +501,7 @@ async function loadLeadPageData(requestId = ++loadSequence) {
     }
     state.freshLeadCount = fresh ? Number(leadData.pagination?.total || 0) : state.freshLeadCount;
     state.sidebarStatusCounts = sidebarStatusCounts;
-    if (userType === "lrm_tl" && state.view === "lead-management") state.lrmLeadPage = Number(leadData.pagination?.page || requestedPage);
+    if (lrmWorkspace) state.lrmLeadPage = Number(leadData.pagination?.page || requestedPage);
     else state.pages.leads = Number(leadData.pagination?.page || requestedPage);
     if (results.some((result) => result.status === "rejected")) toast("Some lead resources were unavailable; lead data loaded");
     render();
@@ -611,7 +620,8 @@ async function loadLrmLeadData() {
   if (filter.lrmId) params.set("lrmAssignedToUserId", filter.lrmId);
   if (filter.q) params.set("q", filter.q);
   try {
-    const data = await api(`/admin/pages/leads?${params.toString()}`);
+    const endpoint = isAdmin() && state.view === "lrm-management" ? "/admin/pages/lrm-management" : "/admin/pages/leads";
+    const data = await api(`${endpoint}?${params.toString()}`);
     state.leads = data.leads || [];
     state.lrmLeadPagination = data.pagination || {};
     render();
@@ -624,10 +634,11 @@ async function loadLrmOwnerStatusCounts(lrmId) {
     return;
   }
   const statuses = ["Call Back", "Hot", "Average", "Cold", "Junk", "Won", "Follow Up", "Installed plant"];
+  const endpoint = isAdmin() && state.view === "lrm-management" ? "/admin/pages/lrm-management" : "/admin/pages/leads";
   const [totalResult, unmarkedResult, ...results] = await Promise.all([
-    api(`/admin/pages/leads?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
-    api(`/admin/pages/leads?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&unmarked=true&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
-    ...statuses.map((status) => api(`/admin/pages/leads?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&lrmStatus=${encodeURIComponent(status)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } }))),
+    api(`${endpoint}?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
+    api(`${endpoint}?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&unmarked=true&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } })),
+    ...statuses.map((status) => api(`${endpoint}?lrmAssignedToUserId=${encodeURIComponent(lrmId)}&lrmStatus=${encodeURIComponent(status)}&limit=1&page=1`).catch(() => ({ pagination: { total: 0 } }))),
   ]);
   state.lrmOwnerTotalCount = Number(totalResult?.pagination?.total || 0);
   state.lrmOwnerStatusCounts = Object.fromEntries([["__unmarked", Number(unmarkedResult?.pagination?.total || 0)], ...statuses.map((status, index) => [status, Number(results[index]?.pagination?.total || 0)])]);
@@ -702,7 +713,7 @@ function infoModal(title, body) {
 
 function renderShell(content) {
   const nav = isAdmin()
-    ? [["dashboard", "Admin Dashboard"], ["leads", "Lead Management"], ["fresh-leads", "Fresh Leads"], ["plants", "Plant Locations"], ["maintenance", "Maintenance & Cleaning"], ["team", "Team"], ["performance-sc", "SC Performance"], ["performance-lrm", "LRM Performance"], ["configuration", "Configuration"], ["records", "Records"]]
+    ? [["dashboard", "Admin Dashboard"], ["leads", "Lead Management"], ["lrm-management", "LRM Management"], ["fresh-leads", "Fresh Leads"], ["plants", "Plant Locations"], ["maintenance", "Maintenance & Cleaning"], ["team", "Team"], ["performance-sc", "SC Performance"], ["performance-lrm", "LRM Performance"], ["configuration", "Configuration"], ["records", "Records"]]
     : state.user?.userType === "sc"
     ? [["dashboard", "SC Dashboard"], ["leads", "My Leads"], ["records", "Records"]]
     : state.user?.userType === "lrm_tl"
@@ -711,10 +722,13 @@ function renderShell(content) {
   const accessLabel = isAdmin() ? "Admin full access" : state.user?.userType === "sc" ? "SC workspace" : state.user?.userType === "lrm_tl" ? "LRM Team Lead workspace" : "LRM workspace";
   const freshCount = isAdmin() || ["lrm", "lrm_tl"].includes(state.user?.userType) ? Number(state.freshLeadCount || 0) : 0;
   const navMarkup = nav.map(([id, label]) => `<button class="${state.view === id ? "active" : ""}" data-view="${id}"><span>${label}</span>${id === "fresh-leads" ? `<span class="nav-count" aria-label="${freshCount} fresh leads">${freshCount}</span>` : ""}</button>`).join("");
-  const selectedOwner = state.user?.userType === "lrm_tl" ? state.lrmLeadFilter?.lrmId : "";
+  const selectedOwner = (state.user?.userType === "lrm_tl" || (isAdmin() && state.view === "lrm-management")) ? state.lrmLeadFilter?.lrmId : "";
   const sidebarCounts = selectedOwner ? state.lrmOwnerStatusCounts : state.sidebarStatusCounts;
   const totalCount = selectedOwner ? Number(state.lrmOwnerTotalCount || 0) : Number(state.sidebarStatusCounts.__total || 0);
-  const sidebarStatusFilter = ["lrm", "lrm_tl"].includes(state.user?.userType) ? `<div class="sidebar-status" style="display:grid!important;gap:7px!important;margin:12px 4px 0!important"><button type="button" class="sidebar-status-btn ${!(state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus) ? "active" : ""}" data-sidebar-status="" style="display:flex!important;width:100%!important;justify-content:space-between!important">Total Leads <span>${totalCount}</span></button><button type="button" class="sidebar-status-btn ${(state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status === "unmarked" : state.leadFilters.lrmStatus === "unmarked") ? "active" : ""}" data-sidebar-status="unmarked" style="display:flex!important;width:100%!important;justify-content:space-between!important">Unmarked Leads <span>${Number(sidebarCounts.__unmarked || 0)}</span></button>${lrmLeadStatuses.filter((s) => s !== "New Lead").map((s) => { const count = Number(sidebarCounts[s] || 0); return `<button type="button" class="sidebar-status-btn ${((state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus) === s) ? "active" : ""}" data-sidebar-status="${esc(s)}" style="display:flex!important;width:100%!important;justify-content:space-between!important">${esc(s)} <span>${count}</span></button>`; }).join("")}</div>` : "";
+  const adminLrmWorkspace = isAdmin() && state.view === "lrm-management";
+  const showLrmBuckets = ["lrm", "lrm_tl"].includes(state.user?.userType) || adminLrmWorkspace;
+  const bucketStatus = state.user?.userType === "lrm_tl" ? state.lrmLeadFilter.status : adminLrmWorkspace ? state.lrmLeadFilter.status : state.leadFilters.lrmStatus;
+  const sidebarStatusFilter = showLrmBuckets ? `<div class="sidebar-status" style="display:grid!important;gap:7px!important;margin:12px 4px 0!important"><button type="button" class="sidebar-status-btn ${!bucketStatus ? "active" : ""}" data-sidebar-status="" style="display:flex!important;width:100%!important;justify-content:space-between!important">Total Leads <span>${totalCount}</span></button><button type="button" class="sidebar-status-btn ${bucketStatus === "unmarked" ? "active" : ""}" data-sidebar-status="unmarked" style="display:flex!important;width:100%!important;justify-content:space-between!important">Unmarked Leads <span>${Number(sidebarCounts.__unmarked || 0)}</span></button>${lrmLeadStatuses.filter((s) => s !== "New Lead").map((s) => { const count = Number(sidebarCounts[s] || 0); return `<button type="button" class="sidebar-status-btn ${bucketStatus === s ? "active" : ""}" data-sidebar-status="${esc(s)}" style="display:flex!important;width:100%!important;justify-content:space-between!important">${esc(s)} <span>${count}</span></button>`; }).join("")}</div>` : "";
   app.innerHTML = `<div class="shell"><aside class="side"><div class="brand"><div class="mark"></div><div>Zen Grid Solar<div class="sub">${esc(state.user?.firstName || "User")} / ${accessLabel}</div></div><button class="sidebar-toggle" id="sidebarToggle" type="button" aria-label="Collapse sidebar" title="Collapse sidebar">‹</button></div><div class="nav">${navMarkup}${sidebarStatusFilter}</div><button class="btn danger" style="margin-top:20px;width:100%" id="logout">Logout</button></aside><main class="main">${content}</main></div>`;
   const shell = document.querySelector(".shell");
   const collapsed = localStorage.getItem("zg-admin-sidebar-collapsed") === "1";
@@ -724,7 +738,7 @@ function renderShell(content) {
   sidebarToggle.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
   sidebarToggle.onclick = () => { const next = !shell.classList.contains("sidebar-collapsed"); shell.classList.toggle("sidebar-collapsed", next); localStorage.setItem("zg-admin-sidebar-collapsed", next ? "1" : "0"); sidebarToggle.textContent = next ? "›" : "‹"; sidebarToggle.setAttribute("aria-label", next ? "Expand sidebar" : "Collapse sidebar"); };
   document.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => switchView(b.dataset.view));
-  document.querySelectorAll("[data-sidebar-status]").forEach((b) => b.onclick = () => { const status = b.dataset.sidebarStatus || ""; if (state.user?.userType === "lrm_tl") { state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), status, assignment: "" }; state.lrmLeadPage = 1; } else { state.leadFilters.lrmStatus = status; state.pages.leads = 1; } switchView("leads"); });
+  document.querySelectorAll("[data-sidebar-status]").forEach((b) => b.onclick = () => { const status = b.dataset.sidebarStatus || ""; const adminLrmWorkspace = isAdmin() && state.view === "lrm-management"; if (state.user?.userType === "lrm_tl" || adminLrmWorkspace) { state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), status, assignment: "", lrmId: "" }; state.lrmLeadPage = 1; } else { state.leadFilters.lrmStatus = status; state.pages.leads = 1; } switchView(adminLrmWorkspace ? "lrm-management" : "leads"); });
   document.querySelector("#logout").onclick = () => { localStorage.clear(); Object.assign(state, { accessToken: "", user: null }); renderLogin(); };
 }
 
@@ -920,7 +934,7 @@ function leadRows(rows = state.leads) {
 }
 
 function leadsView() {
-  if (state.user?.userType === "lrm_tl" && !["lead-management", "fresh-leads"].includes(state.view)) return lrmTeamLeadLeadsView();
+  if ((state.user?.userType === "lrm_tl" && !["lead-management", "fresh-leads"].includes(state.view)) || (isAdmin() && state.view === "lrm-management")) return lrmTeamLeadLeadsView();
   const f = state.leadFilters;
   // The backend scopes Fresh Leads to this LRM/team and filters out SC-owned
   // leads. Do not require the LRM fields to be empty here: these leads are
@@ -1508,6 +1522,7 @@ function render() {
     leads: leadsView,
     "fresh-leads": leadsView,
     "lead-management": leadsView,
+    "lrm-management": leadsView,
     plants: plantsView,
     team: teamView,
     configuration: configView,
