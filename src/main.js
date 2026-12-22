@@ -738,7 +738,7 @@ function renderShell(content) {
   sidebarToggle.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
   sidebarToggle.onclick = () => { const next = !shell.classList.contains("sidebar-collapsed"); shell.classList.toggle("sidebar-collapsed", next); localStorage.setItem("zg-admin-sidebar-collapsed", next ? "1" : "0"); sidebarToggle.textContent = next ? "›" : "‹"; sidebarToggle.setAttribute("aria-label", next ? "Expand sidebar" : "Collapse sidebar"); };
   document.querySelectorAll("[data-view]").forEach((b) => b.onclick = () => switchView(b.dataset.view));
-  document.querySelectorAll("[data-sidebar-status]").forEach((b) => b.onclick = () => { const status = b.dataset.sidebarStatus || ""; const adminLrmWorkspace = isAdmin() && state.view === "lrm-management"; if (state.user?.userType === "lrm_tl" || adminLrmWorkspace) { state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), status, assignment: "", lrmId: "" }; state.lrmLeadPage = 1; } else { state.leadFilters.lrmStatus = status; state.pages.leads = 1; } switchView(adminLrmWorkspace ? "lrm-management" : "leads"); });
+  document.querySelectorAll("[data-sidebar-status]").forEach((b) => b.onclick = () => { const status = b.dataset.sidebarStatus || ""; const adminLrmWorkspace = isAdmin() && state.view === "lrm-management"; if (state.user?.userType === "lrm_tl" || adminLrmWorkspace) { state.lrmLeadFilter = { ...(state.lrmLeadFilter || {}), status, assignment: "" }; state.lrmLeadPage = 1; } else { state.leadFilters.lrmStatus = status; state.pages.leads = 1; } switchView(adminLrmWorkspace ? "lrm-management" : "leads"); });
   document.querySelector("#logout").onclick = () => { localStorage.clear(); Object.assign(state, { accessToken: "", user: null }); renderLogin(); };
 }
 
